@@ -1,0 +1,35 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-manager
+  namespace: dev-namespace   # scoped to a specific namespace
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list", "create", "delete"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pod-manager-binding
+  namespace: dev-namespace   # 👈 must match the namespace of the Role
+subjects:
+- kind: User
+  name: dev-user             # 👈 the user we’re binding
+  apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: pod-manager
+  apiGroup: rbac.authorization.k8s.io
+  
+  
+  
+
+# kubectl apply -f pod-manager-binding.yaml
+
+# you can create a Role for one namespace only and bind it to a user. That user will only have permissions in that namespace, not cluster-wide.
+
+# Directly in Role you cannot specify multiple namespaces — because a Role is always tied to a single namespace.
+
+# through role, you can create multiple roles for multiple namespaces.
