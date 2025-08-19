@@ -1,0 +1,126 @@
+How IRSA Works
+
+Normally, you create a docker-registry secret with credentials → but ECR tokens expire after 12 hours 
+With IRSA, you link a Kubernetes ServiceAccount to an AWS IAM Role that has permissions to access ECR.
+Then, when the Pod starts, the EKS OIDC provider issues temporary AWS credentials to the Pod automatically.
+No manual secrets, no expiring tokens 
+
+-----------------------------------------------------------------------------------------
+
+🔹 Step 1: Enable OIDC Provider on EKS
+Run this once per cluster:
+
+eksctl utils associate-iam-oidc-provider \
+  --region <your-region> \
+  --cluster <your-cluster-name> \
+  --approve
+
+
+This sets up an OIDC identity provider for your cluster.
+
+🔹 What is OIDC?
+OIDC = OpenID Connect
+It’s an identity layer built on top of OAuth 2.0.
+It lets applications verify the identity of a user or workload (like a Pod) based on an identity token (JWT).
+In EKS, Kubernetes is the identity provider and issues these JWT tokens for ServiceAccounts.
+
+🔹 Why Do We Use OIDC in EKS?
+Normally:
+AWS IAM doesn’t understand Kubernetes ServiceAccounts.
+Kubernetes doesn’t understand IAM Roles.
+So, OIDC is the bridge that connects them.
+When you enable OIDC in your cluster:
+You create an OIDC provider in AWS IAM linked to your EKS cluster.
+
+---------------------------------------------------------------------------------------------
+
+🔹 Step 2: Create an IAM Policy for ECR Access
+This policy allows pulling images from ECR:
+
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ecr:GetAuthorizationToken",
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:BatchGetImage"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+
+
+Save as ecr-policy.json and create it:
+
+aws iam create-policy \
+  --policy-name ECRPullPolicy \
+  --policy-document file://ecr-policy.json
+
+
+----------------------------------------------------------------------------------------
+
+🔹 Step 3: Create an IAM Role for the ServiceAccount
+eksctl create iamserviceaccount \
+  --name ecr-service-account \
+  --namespace default \
+  --cluster <your-cluster-name> \
+  --attach-policy-arn arn:aws:iam::<account-id>:policy/ECRPullPolicy \
+  --approve
+
+
+This creates a ServiceAccount (ecr-service-account) in namespace default.
+It is annotated with the IAM role ARN so that Pods can assume it automatically.
+
+---------------------------------------------------------------------------------------------
+
+
+🔹 Step 4: Use the ServiceAccount in Your Deployment
+
+Now update your Deployment:
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myapp
+  namespace: default
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: myapp
+  template:
+    metadata:
+      labels:
+        app: myapp
+    spec:
+      serviceAccountName: ecr-service-account   # 👈 IRSA-linked SA
+      containers:
+      - name: myapp-container
+        image: <account-id>.dkr.ecr.<region>.amazonaws.com/myapp:latest
+        ports:
+        - containerPort: 8080
+
+
+-----------------------------------------------------------------------------------------
+
+🔹 Step 5: Verify
+
+Deploy the Pod:
+
+kubectl apply -f deployment.yaml
+
+
+Check if the Pod pulled the image:
+
+kubectl describe pod <pod-name>
+
+
+You should see:
+
+Successfully pulled image "<account-id>.dkr.ecr.<region>.amazonaws.com/myapp:latest"
+
+Now your Pods automatically authenticate to ECR using AWS IAM roles — no static secrets, no token rotation, no CA cert hassles.

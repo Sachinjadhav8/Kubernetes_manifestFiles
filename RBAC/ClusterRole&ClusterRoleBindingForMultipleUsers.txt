@@ -1,0 +1,53 @@
+# Cluster Role
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ops-admin
+rules:
+# Allow managing pods in all namespaces
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list", "watch", "create", "delete", "update"]
+
+# Allow managing nodes (cluster-scoped)
+- apiGroups: [""]
+  resources: ["nodes"]
+  verbs: ["get", "list", "watch", "create", "delete", "update"]
+
+# Allow viewing namespaces
+- apiGroups: [""]
+  resources: ["namespaces"]
+  verbs: ["get", "list", "watch"]
+
+# Allow managing PersistentVolumes (PVs - cluster-scoped)
+- apiGroups: [""]
+  resources: ["persistentvolumes"]
+  verbs: ["get", "list", "watch", "create", "delete", "update"]
+  
+---
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ops-admin-binding
+subjects:
+- kind: User
+  name: ops-user-1   # first user
+  apiGroup: rbac.authorization.k8s.io
+- kind: User
+  name: ops-user-2   # second user
+  apiGroup: rbac.authorization.k8s.io
+- kind: User
+  name: ops-user-3   # third user
+  apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: ops-admin    # ClusterRole to bind
+  apiGroup: rbac.authorization.k8s.io
+
+
+# kubectl apply -f ops-admin-role.yaml
+
+# role manage namespaced resources (pods, services, configmaps, secrets, deployments, etc.) while clusterRole manage both cluster-scoped resources (nodes, persistent volumes, namespaces) and namespaced resources (if bound correctly). RoleBinding (restricted to a namespace)
+
