@@ -1,0 +1,182 @@
+EKS Cluster Upgrade
+
+
+1. Pre-checks
+
+First, check your cluster version and node versions:
+
+kubectl version --short
+kubectl get nodes
+
+
+Check available EKS versions:
+
+aws eks describe-cluster --name my-cluster --query "cluster.version" --output text
+eksctl get cluster
+
+
+👉 EKS supports only the last 3 minor versions (same Kubernetes support policy).
+
+
+----------------------------------------------------------------------------------------------
+
+2. Upgrade Your Tools
+
+Always upgrade your local tools before upgrading the cluster:
+
+# Update AWS CLI
+pip install --upgrade awscli
+
+# Update kubectl (example for Linux, v1.29)
+curl -o kubectl https://s3.us-west-2.amazonaws.com/amazon-eks/1.29.0/2024-06-10/bin/linux/amd64/kubectl
+chmod +x ./kubectl && mv ./kubectl /usr/local/bin/
+
+# Update eksctl
+curl --location "https://github.com/weaveworks/eksctl/releases/latest/download/eksctl_$(uname -s)_amd64.tar.gz" | tar xz -C /tmp
+sudo mv /tmp/eksctl /usr/local/bin
+
+
+Verify versions:
+
+kubectl version --short
+eksctl version
+aws --version
+
+--------------------------------------------------------------------------------------------
+
+3. Upgrade the Control Plane
+
+Upgrade your control plane to the desired version (example: 1.27 → 1.28):
+
+(Cluster upgrade (control plane): Version is implicit → AWS upgrades to the next minor version.)
+
+eksctl upgrade cluster --name my-cluster --region us-east-1 --approve
+
+
+This triggers AWS to upgrade the API Server and other managed components.
+
+Check status:
+
+aws eks describe-cluster --name my-cluster --query "cluster.version" --output text
+
+
+------------------------------------------------------------------------------------------
+
+4. Upgrade Managed Node Groups
+
+After control plane upgrade, upgrade your worker nodes.
+
+List nodegroups:
+
+eksctl get nodegroup --cluster my-cluster
+
+
+Upgrade a specific node group:
+
+eksctl upgrade nodegroup --cluster my-cluster --name my-nodegroup --region us-east-1 --kubernetes-version 1.28 --approve
+
+
+👉 What happens:
+
+EKS launches new nodes with the new AMI version.
+
+Old nodes are drained and replaced automatically.
+
+Check new versions:
+
+kubectl get nodes -o wide
+
+--------------------------------------------------------------------------------------------
+
+
+5. Upgrade Add-ons
+
+EKS also uses AWS-managed add-ons (must be upgraded too):
+
+vpc-cni
+
+kube-proxy
+
+CoreDNS
+
+Check installed add-ons:
+
+eksctl get addon --cluster my-cluster
+
+
+Upgrade each addon (example CoreDNS):
+
+eksctl upgrade addon --name coredns --cluster my-cluster --region us-east-1 --approve
+eksctl upgrade addon --name kube-proxy --cluster my-cluster --region us-east-1 --approve
+eksctl upgrade addon --name vpc-cni --cluster my-cluster --region us-east-1 --approve
+
+
+Verify pods:
+
+kubectl get pods -n kube-system
+
+
+-------------------------------------------------------------------------------------------
+
+6. Validate the Upgrade
+
+Check cluster version:
+
+kubectl version --short
+aws eks describe-cluster --name my-cluster --query "cluster.version" --output text
+
+
+Check node versions:
+
+kubectl get nodes
+
+
+Check workloads:
+
+kubectl get pods -A
+
+✅ Best Practices for EKS Upgrades
+
+Always test upgrades in a staging cluster first.
+
+Upgrade 1 minor version at a time.
+
+Upgrade addons immediately after control plane.
+
+Use managed node groups (simpler upgrades vs self-managed).
+
+For zero downtime:
+
+Scale nodegroups gradually.
+
+Use kubectl drain for workloads if you manage nodes manually.
+
+
+
+
+
+When upgrading an EKS cluster, follow a structured approach to avoid downtime and ensure compatibility.
+
+	Pre-checks – I first check the current Kubernetes version of the cluster and nodes (kubectl version, aws eks describe-cluster) and verify which versions are supported. Since EKS supports only the last three minor versions, I plan upgrades one step at a time (e.g., 1.31 → 1.32).
+
+	Upgrade tools – I make sure my local tools (awscli, kubectl, eksctl) are updated to the version that supports the target Kubernetes version.
+
+	Control Plane Upgrade – Using eksctl upgrade cluster, I upgrade the control plane to the next minor version. This step is managed by AWS and doesn’t affect workloads directly.
+
+	Node Group Upgrade – After the control plane upgrade, I upgrade the managed node groups. This creates new EC2 nodes with the updated AMI and gracefully drains old nodes, ensuring workloads are rescheduled without downtime.
+
+	Add-on Upgrade – I then upgrade EKS-managed add-ons like vpc-cni, kube-proxy, and CoreDNS to make sure they are compatible with the new cluster version.
+
+	Validation – Finally, I validate by checking the cluster version, node versions, and workloads across all namespaces (kubectl get pods -A) to confirm everything is running smoothly.
+
+Best Practices I follow:
+
+	Always test upgrades in a staging/pre-prod cluster first.
+
+	Upgrade one minor version at a time.
+
+	Use managed node groups for easier rolling updates.
+
+	Monitor workloads and logs during node draining to ensure no impact.
+
+	Perform upgrades during maintenance windows if it’s production.”
